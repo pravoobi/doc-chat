@@ -6,6 +6,7 @@ import { useState } from "react";
 export default function Home() {
   const { messages, sendMessage, status } = useChat();
   const [input, setInput] = useState("");
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
   const isLoading = status === "submitted" || status === "streaming";
 
@@ -16,10 +17,35 @@ export default function Home() {
     setInput("");
   }
 
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadStatus("Uploading and processing...");
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await fetch("/api/upload", { method: "POST", body: formData });
+    const data = await res.json();
+
+    setUploadStatus(
+      res.ok
+        ? `Done: ${data.chunksInserted} chunks inserted.`
+        : `Error: ${data.error}`
+    );
+  }
+
   return (
     <div className="flex flex-col flex-1 items-center bg-zinc-50 dark:bg-black min-h-screen">
       <main className="flex flex-col w-full max-w-2xl flex-1 py-8 px-4">
         <h1 className="text-xl font-semibold mb-4">Doc Chat</h1>
+
+        <div className="mb-4 flex flex-col gap-1">
+          <input type="file" accept="application/pdf" onChange={handleFileChange} />
+          {uploadStatus && (
+            <span className="text-sm text-zinc-500">{uploadStatus}</span>
+          )}
+        </div>
 
         <div className="flex-1 flex flex-col gap-4 overflow-y-auto mb-4">
           {messages.map((message) => (
