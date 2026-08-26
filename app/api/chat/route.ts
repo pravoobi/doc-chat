@@ -1,6 +1,18 @@
 import { anthropic } from "@ai-sdk/anthropic";
-import { streamText, convertToModelMessages, UIMessage } from "ai";
-import { retrieveChunks } from "@/lib/retrieval";
+import {
+  streamText,
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  toUIMessageStream,
+  UIMessage,
+} from "ai";
+import { retrieveChunks, RetrievedChunk } from "@/lib/retrieval";
+
+export type ChatMessage = UIMessage<
+  unknown,
+  { sources: { chunks: RetrievedChunk[] } }
+>;
 
 function getLastUserText(messages: UIMessage[]): string {
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
@@ -28,16 +40,26 @@ If the answer isn't contained in the context, say you don't know based on the do
 Context:
 ${context}`;
 
-  const result = streamText({
-    model: anthropic("claude-sonnet-5"),
-    system,
-    messages: await convertToModelMessages(messages),
-    providerOptions: {
-      anthropic: {
-        thinking: { type: "disabled" },
-      },
+  const modelMessages = await convertToModelMessages(messages);
+
+  const stream = createUIMessageStream<ChatMessage>({
+    execute: ({ writer }) => {
+      writer.write({ type: "data-sources", data: { chunks } });
+
+      const result = streamText({
+        model: anthropic("claude-sonnet-5"),
+        system,
+        messages: modelMessages,
+        providerOptions: {
+          anthropic: {
+            thinking: { type: "disabled" },
+          },
+        },
+      });
+
+      writer.merge(toUIMessageStream({ stream: result.stream }));
     },
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({ stream });
 }
